@@ -1,32 +1,41 @@
-# Cloudflare Pages Headers for Performance
+# Cloudflare Pages Headers
 
-# Cache static assets aggressively
-/*.css
-  Cache-Control: public, max-age=31536000, immutable
+# HTML sempre revalida (o site muda com frequência)
+/*.html
+  Cache-Control: public, max-age=0, must-revalidate
 
-/*.js
-  Cache-Control: public, max-age=31536000, immutable
+# App shell sem hash de conteúdo: NUNCA use immutable aqui.
+# Sem isso, o navegador/CDN guarda config.js e app.js por 1 ano e o site
+# continua apontando para uma API antiga mesmo depois do deploy.
+/config.js
+  Cache-Control: no-store
 
+/app.js
+  Cache-Control: public, max-age=0, must-revalidate
+
+/style.css
+  Cache-Control: public, max-age=0, must-revalidate
+
+/sw.js
+  Cache-Control: no-store
+
+# Imagens/fontes locais podem ser imutáveis
 /*.svg
+  Cache-Control: public, max-age=31536000, immutable
+
+/*.png
   Cache-Control: public, max-age=31536000, immutable
 
 /*.woff2
   Cache-Control: public, max-age=31536000, immutable
 
-# HTML - short cache, revalidate
-/*.html
-  Cache-Control: public, max-age=0, must-revalidate
-
-# Security headers
+# Segurança
 /*
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: clipboard-read=(self), clipboard-write=(self), accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()
 
-# HSTS (uncomment after verifying HTTPS works)
+# HSTS (ative depois de confirmar que o HTTPS funciona)
 # /*
 #   Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
-
-# Enable Brotli/Gzip compression (Cloudflare does this automatically)
-# No config needed - Cloudflare handles it

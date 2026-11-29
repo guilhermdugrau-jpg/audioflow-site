@@ -203,21 +203,49 @@ function waitForBridge(timeoutMs) {
 /* --- Polling de eventos ------------------------------------ */
 function startEventPoll() {
   let since = 0;
+  let first = true;
   let interval = 1400;
   const FAST = 450;
   const SLOW = 2400;
 
+  // Ao abrir uma aba nova, não replay de jobs antigos (arquivos já expirados).
+  // Ao recarregar a página no meio de um download, continua do último evento.
+  try {
+    const saved = sessionStorage.getItem("audioflow.seq");
+    if (saved !== null && Number.isFinite(Number(saved))) {
+      since = Math.max(0, Number(saved));
+      first = false;
+    } else {
+      since = 2147483647;
+    }
+  } catch {
+    since = 2147483647;
+  }
+
+  function saveSeq(value) {
+    try { sessionStorage.setItem("audioflow.seq", String(value)); } catch { }
+  }
+
   async function tick() {
     try {
       const data = await fetchJson("/api/events?since=" + since, { headers: apiHeaders() }, 15000);
-      if (data && Array.isArray(data.events) && data.events.length) {
-        for (const event of data.events) window.audioflow_event(event);
-        interval = FAST;
+      if (first) {
+        if (data && typeof data.seq === "number") {
+          since = data.seq;
+          saveSeq(since);
+        }
+        first = false;
       } else {
-        interval = Math.min(interval + 120, SLOW);
-      }
-      if (data && typeof data.seq === "number") {
-        since = data.seq < since ? 0 : data.seq;
+        if (data && Array.isArray(data.events) && data.events.length) {
+          for (const event of data.events) window.audioflow_event(event);
+          interval = FAST;
+        } else {
+          interval = Math.min(interval + 120, SLOW);
+        }
+        if (data && typeof data.seq === "number") {
+          since = data.seq < since ? 0 : data.seq;
+          saveSeq(since);
+        }
       }
     } catch {
       interval = Math.min(interval + 600, 6000);
@@ -251,6 +279,7 @@ const STATE = {
   meta: null,
   tracks: new Map(),
   progress: 0,
+  progressTimer: null,
   cancelTimer: null,
   maxTracks: 50,
   searchQuery: "",
@@ -324,9 +353,11 @@ function setBusy(busy) {
   if (el.stopBtn) el.stopBtn.disabled = !busy;
   if (el.downloadBtn) {
     el.downloadBtn.disabled = busy;
-    el.downloadBtn.classList.remove("btn--loading");
+    if (!busy) {
+      el.downloadBtn.classList.remove("btn--loading");
+      if (el.downloadLoader) el.downloadLoader.hidden = true;
+    }
   }
-  if (el.downloadLoader) el.downloadLoader.hidden = true;
   setStatus(busy ? "busy" : "ready");
   if (!busy && el.downloadLabel) el.downloadLabel.textContent = idleLabel();
   if (el.globalProgress) {
@@ -335,6 +366,10 @@ function setBusy(busy) {
 }
 
 function setProgress(percent, label) {
+  if (STATE.progressTimer) {
+    clearTimeout(STATE.progressTimer);
+    STATE.progressTimer = null;
+  }
   const value = Number.isFinite(percent) ? Math.max(0, Math.min(100, percent)) : STATE.progress;
   STATE.progress = value;
   const indeterminate = STATE.busy && value <= 0;
@@ -355,12 +390,21 @@ function setProgress(percent, label) {
   }
 }
 
+function hideProgressSoon(delay = 1800) {
+  if (STATE.progressTimer) clearTimeout(STATE.progressTimer);
+  STATE.progressTimer = setTimeout(() => {
+    STATE.progressTimer = null;
+    if (!STATE.busy) setProgress(0, "");
+  }, delay);
+}
+
 /* --- Toasts ------------------------------------------------ */
 function toast(kind, message) {
   if (!el.toastContainer) return;
   const node = document.createElement("div");
   node.className = "toast toast--" + kind;
-  node.innerHTML = Icons[kind] || Icons.info;
+  const iconKey = kind === "success" ? "ok" : kind === "error" ? "err" : kind;
+  node.innerHTML = Icons[iconKey] || Icons.info;
   const span = document.createElement("span");
   span.textContent = message;
   node.appendChild(span);
@@ -744,9 +788,9 @@ async function startDownload(uriOverride) {
   clearTimeout(STATE.cancelTimer);
   clearTracks();
   resetDownloads();
+  setBusy(true);
   setDownloadLoading(true);
   setProgress(0, explicit ? "Preparando faixa…" : "Iniciando…");
-  setBusy(true);
 
   try {
     await callApi("download", url, currentSettings());
@@ -979,13 +1023,21 @@ function selectSearchResult(item, row) {
 
 async function runSearch(rawQuery, immediate) {
   const query = String(rawQuery || "").replace(/\s+/g, " ").trim();
+  clearTimeout(STATE.searchTimer);
   if (query.length < 2) {
-    if (el.searchStatus) el.searchStatus.textContent = "Digite pelo menos 2 caracteres";
+    STATE.searchResults = [];
+    STATE.searchLoading = false;
+    STATE.searchSeq++;
+    if (el.searchResults) el.searchResults.innerHTML = "";
+    if (el.searchEmpty) el.searchEmpty.hidden = true;
+    if (el.searchStatus) {
+      el.searchStatus.textContent = query ? "Digite pelo menos 2 caracteres" : "Buscas recentes";
+    }
     renderRecent();
+    if (el.searchPanel) el.searchPanel.hidden = !STATE.recent.length;
     return;
   }
 
-  clearTimeout(STATE.searchTimer);
   if (!immediate) {
     STATE.searchTimer = setTimeout(() => runSearch(query, true), 360);
     return;
@@ -1009,7 +1061,7 @@ async function runSearch(rawQuery, immediate) {
       const data = await fetchJson(
         "/api/search?q=" + encodeURIComponent(query) + "&limit=12",
         { headers: apiHeaders() },
-        15000
+        30000
       );
       results = Array.isArray(data && data.results) ? data.results : [];
       STATE.searchCache.set(key, results);
@@ -1257,6 +1309,7 @@ window.audioflow_event = function (payload) {
       const ok = Number(payload.ok || 0);
       const skipped = Number(payload.skipped || 0);
       setBusy(false);
+      setDownloadLoading(false);
       document.querySelectorAll(".search-result.is-loading").forEach((row) => row.classList.remove("is-loading"));
       if (cancelled) {
         setProgress(0, payload.summary || "Download cancelado.");
@@ -1264,6 +1317,7 @@ window.audioflow_event = function (payload) {
       } else {
         const success = files.length > 0 || ok + skipped > 0;
         setProgress(success ? 100 : 0, payload.summary || "Concluído.");
+        if (success) hideProgressSoon();
         if (failed && !success) {
           toast("error", payload.summary || "Nenhuma faixa foi baixada.");
         } else if (failed) {
@@ -1482,7 +1536,9 @@ if (el.searchInput) {
   el.searchInput.addEventListener("input", () => {
     if (el.searchClear) el.searchClear.hidden = !el.searchInput.value;
     if (!el.searchInput.value.trim()) {
+      clearTimeout(STATE.searchTimer);
       STATE.searchResults = [];
+      STATE.searchLoading = false;
       STATE.searchSeq++;
       if (el.searchResults) el.searchResults.innerHTML = "";
       showSearchPanel();
@@ -1511,7 +1567,9 @@ if (el.searchClear) {
   el.searchClear.addEventListener("click", () => {
     el.searchInput.value = "";
     el.searchClear.hidden = true;
+    clearTimeout(STATE.searchTimer);
     STATE.searchResults = [];
+    STATE.searchLoading = false;
     STATE.searchSeq++;
     if (el.searchResults) el.searchResults.innerHTML = "";
     showSearchPanel();
