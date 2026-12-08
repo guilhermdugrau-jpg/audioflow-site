@@ -1,7 +1,4 @@
-﻿/* ============================================================
-   AudioFlow — Frontend "Studio"
-   Link + busca pública (sem login) + fila + downloads
-   ============================================================ */
+﻿
 
 "use strict";
 
@@ -17,6 +14,7 @@ const el = {
   metaType: $("meta-type"),
   metaName: $("meta-name"),
   metaCount: $("meta-count"),
+  metaTag: $("meta-tag"),
   statusDot: $("status-indicator"),
   statusText: $("status-text"),
   globalProgress: $("global-progress"),
@@ -28,6 +26,7 @@ const el = {
   downloadLoader: $("download-btn") ? $("download-btn").querySelector(".btn__loader") : null,
   stopBtn: $("stop-btn"),
   settingsToggle: $("settings-toggle"),
+  themeToggle: $("theme-toggle"),
   settingsPanel: $("settings-panel"),
   settingsBackdrop: $("settings-backdrop"),
   settingsDrawer: $("settings-drawer"),
@@ -64,7 +63,6 @@ const el = {
   wmRepeatCount: $("wm-repeat-count"),
   formatGrid: $("format-grid"),
   qualitySelector: $("quality-selector"),
-  // Studio
   modeSwitch: $("mode-switch"),
   modeLink: $("mode-link"),
   modeSearch: $("mode-search"),
@@ -85,6 +83,46 @@ const el = {
   summaryTracknum: $("summary-tracknum"),
   summarySettings: $("summary-settings"),
   tipSearch: $("tip-search"),
+  flowToggle: $("flow-toggle"),
+  flowPanel: $("flow-panel"),
+  flowChatInput: $("flow-chat-input"),
+  flowSendBtn: $("flow-send-btn"),
+  flowVoiceBtn: $("flow-voice-btn"),
+  flowChatMessages: $("flow-chat-messages"),
+  flowCandidates: $("flow-candidates"),
+  flowCandidatesList: $("flow-candidates-list"),
+  flowSuggestions: $("flow-suggestions"),
+  flowCancelBtn: $("flow-cancel-btn"),
+  flowClose: $("flow-close"),
+  mobileFlowBtn: $("mobile-flow-btn"),
+  mobileUserBtn: $("mobile-user-btn"),
+  userToggle: $("user-toggle"),
+  userMenu: $("user-menu"),
+  userMenuName: $("user-menu-name"),
+  userMenuEmail: $("user-menu-email"),
+  userMenuGuest: $("user-menu-guest"),
+  userMenuAuthed: $("user-menu-authed"),
+  userLoginBtn: $("user-login-btn"),
+  userRegisterBtn: $("user-register-btn"),
+  userHistoryBtn: $("user-history-btn"),
+  userLogoutBtn: $("user-logout-btn"),
+  authModal: $("auth-modal"),
+  authModalBackdrop: $("auth-modal-backdrop"),
+  authModalClose: $("auth-modal-close"),
+  authTabLogin: $("auth-tab-login"),
+  authTabRegister: $("auth-tab-register"),
+  authPanelLogin: $("auth-panel-login"),
+  authPanelRegister: $("auth-panel-register"),
+  authPanelVerify: $("auth-panel-verify"),
+  authLoginForm: $("auth-login-form"),
+  authRegisterForm: $("auth-register-form"),
+  authLoginToggle: $("auth-login-toggle"),
+  authRegisterToggle: $("auth-register-toggle"),
+  verifyEmailDisplay: $("verify-email-display"),
+  otpInputs: $("otp-inputs"),
+  verifySubmit: $("verify-submit"),
+  verifyResend: $("verify-resend"),
+  resendCountdown: $("resend-countdown"),
 };
 
 function getApi() {
@@ -123,7 +161,13 @@ function sessionId() {
 function apiHeaders(extra) {
   const headers = Object.assign({}, extra || {});
   headers["X-AudioFlow-Session"] = sessionId();
-  if (API_TOKEN) headers["Authorization"] = "Bearer " + API_TOKEN;
+  // Prioridade: JWT do usuario logado. Se nao houver, usa o API_TOKEN do servidor.
+  const userToken = getToken();
+  if (userToken) {
+    headers["Authorization"] = "Bearer " + userToken;
+  } else if (API_TOKEN) {
+    headers["Authorization"] = "Bearer " + API_TOKEN;
+  }
   return headers;
 }
 
@@ -200,7 +244,6 @@ function waitForBridge(timeoutMs) {
   });
 }
 
-/* --- Polling de eventos ------------------------------------ */
 function startEventPoll() {
   let since = 0;
   let first = true;
@@ -208,8 +251,6 @@ function startEventPoll() {
   const FAST = 450;
   const SLOW = 2400;
 
-  // Ao abrir uma aba nova, não replay de jobs antigos (arquivos já expirados).
-  // Ao recarregar a página no meio de um download, continua do último evento.
   try {
     const saved = sessionStorage.getItem("audioflow.seq");
     if (saved !== null && Number.isFinite(Number(saved))) {
@@ -255,7 +296,6 @@ function startEventPoll() {
   tick();
 }
 
-/* --- Ícones e placeholders --------------------------------- */
 const Icons = {
   ok: '<svg class="toast__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
   err: '<svg class="toast__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/></svg>',
@@ -272,7 +312,6 @@ const DOWNLOAD_ICON =
 const SPOTIFY_ICON =
   '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.6 14.4a.75.75 0 0 1-1.03.25c-2.82-1.72-6.37-2.11-10.55-1.15a.75.75 0 1 1-.34-1.46c4.58-1.05 8.5-.6 11.66 1.33.35.21.46.67.26 1.03zm1.23-2.74a.94.94 0 0 1-1.29.31c-3.23-1.98-8.15-2.56-11.97-1.4a.94.94 0 1 1-.54-1.8c4.36-1.32 9.78-.68 13.49 1.6.44.27.58.85.31 1.29zm.11-2.85C14.08 8.52 7.9 8.31 4.2 9.43a1.12 1.12 0 1 1-.65-2.15c4.25-1.29 11.08-1.04 15.45 1.55a1.12 1.12 0 0 1-1.15 1.92z"/></svg>';
 
-/* --- Estado ------------------------------------------------ */
 const STATE = {
   busy: false,
   mode: "link",
@@ -288,13 +327,13 @@ const STATE = {
   searchSeq: 0,
   searchTimer: null,
   searchCache: new Map(),
+  searchScrollPending: false,
   recent: [],
 };
 
 const trackRows = new Map();
 const downloads = new Map();
 
-/* --- Formatação -------------------------------------------- */
 function fmtBytes(bytes) {
   if (!bytes && bytes !== 0) return "";
   const units = ["B", "KB", "MB", "GB"];
@@ -324,7 +363,6 @@ function sizedCover(url, size) {
   return url;
 }
 
-/* --- Status / progresso ------------------------------------ */
 function setStatus(mode) {
   const busy = mode === "busy";
   if (el.statusDot) {
@@ -360,6 +398,10 @@ function setBusy(busy) {
   }
   setStatus(busy ? "busy" : "ready");
   if (!busy && el.downloadLabel) el.downloadLabel.textContent = idleLabel();
+  if (el.metaTag) {
+    el.metaTag.textContent = busy ? "Processando…" : "Pronto para baixar";
+    el.metaTag.classList.toggle("meta-card__tag--busy", busy);
+  }
   if (el.globalProgress) {
     el.globalProgress.hidden = !busy && STATE.progress <= 0;
   }
@@ -398,7 +440,14 @@ function hideProgressSoon(delay = 1800) {
   }, delay);
 }
 
-/* --- Toasts ------------------------------------------------ */
+function scrollToProgress() {
+  if (!el.globalProgress) return;
+  window.setTimeout(() => {
+    if (el.globalProgress.hidden) return;
+    el.globalProgress.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, 120);
+}
+
 function toast(kind, message) {
   if (!el.toastContainer) return;
   const node = document.createElement("div");
@@ -415,7 +464,6 @@ function toast(kind, message) {
   }, 3600);
 }
 
-/* --- Formatos e qualidade ---------------------------------- */
 const FORMATS = [
   { value: "m4a", label: "M4A", desc: "Nativo" },
   { value: "mp3", label: "MP3", desc: "Universal" },
@@ -508,7 +556,6 @@ function updateSummary() {
   }
 }
 
-/* --- Meta -------------------------------------------------- */
 let metaSeq = 0;
 let metaTimer = null;
 
@@ -600,7 +647,6 @@ function setMetaState(state, data) {
   }
 }
 
-/* --- Fila -------------------------------------------------- */
 const badgeLabel = { downloading: "Baixando", ok: "Baixada", skip: "Já existia", fail: "Falhou" };
 
 function makeThumb(cover) {
@@ -699,7 +745,6 @@ function clearTracks() {
   }
 }
 
-/* --- Downloads --------------------------------------------- */
 function addDownload(file) {
   if (!file || !file.url) return;
   const url = fileUrl(file.url);
@@ -753,7 +798,6 @@ function resetDownloads() {
   }
 }
 
-/* --- Download ---------------------------------------------- */
 function currentSettings() {
   return {
     format: el.formatHidden.value,
@@ -791,6 +835,7 @@ async function startDownload(uriOverride) {
   setBusy(true);
   setDownloadLoading(true);
   setProgress(0, explicit ? "Preparando faixa…" : "Iniciando…");
+  scrollToProgress();
 
   try {
     await callApi("download", url, currentSettings());
@@ -820,7 +865,6 @@ async function stopDownload() {
   try { await callApi("cancel"); } catch { }
 }
 
-/* --- Busca ------------------------------------------------- */
 function rememberSearch(query) {
   const clean = query.trim();
   if (!clean) return;
@@ -860,6 +904,7 @@ function renderRecent() {
     chip.addEventListener("click", () => {
       if (el.searchInput) el.searchInput.value = query;
       if (el.searchClear) el.searchClear.hidden = false;
+      STATE.searchScrollPending = true;
       runSearch(query, true);
     });
     el.searchRecent.appendChild(chip);
@@ -1025,6 +1070,7 @@ async function runSearch(rawQuery, immediate) {
   const query = String(rawQuery || "").replace(/\s+/g, " ").trim();
   clearTimeout(STATE.searchTimer);
   if (query.length < 2) {
+    STATE.searchScrollPending = false;
     STATE.searchResults = [];
     STATE.searchLoading = false;
     STATE.searchSeq++;
@@ -1072,6 +1118,7 @@ async function runSearch(rawQuery, immediate) {
     }
     if (seq !== STATE.searchSeq) return;
 
+    const scrollAfter = STATE.searchScrollPending;
     STATE.searchResults = results;
     renderSearchResults(results);
     if (el.searchStatus) {
@@ -1084,6 +1131,14 @@ async function runSearch(rawQuery, immediate) {
       el.searchEmpty.textContent = 'Nada encontrado para “' + query + '”. Tente outro nome.';
     }
     rememberSearch(query);
+
+    if (scrollAfter && results.length) {
+      requestAnimationFrame(() => {
+        if (el.searchPanel && !el.searchPanel.hidden) {
+          el.searchPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      });
+    }
   } catch (error) {
     if (seq !== STATE.searchSeq) return;
     STATE.searchResults = [];
@@ -1098,6 +1153,7 @@ async function runSearch(rawQuery, immediate) {
       STATE.searchLoading = false;
       renderRecent();
     }
+    STATE.searchScrollPending = false;
   }
 }
 
@@ -1134,7 +1190,6 @@ function setMode(mode) {
   }
 }
 
-/* --- Assinatura de áudio ----------------------------------- */
 function wmEffects() {
   const effects = [];
   if (el.wmEcho && el.wmEcho.checked) effects.push("echo");
@@ -1174,7 +1229,7 @@ function wmApplyConfig(wm) {
   if (el.wmReverb) el.wmReverb.checked = effects.includes("reverb");
   if (el.wmDeep) el.wmDeep.checked = effects.includes("deep");
   if (el.wmRadio) el.wmRadio.checked = effects.includes("radio");
-  if (el.wmVoice) el.wmVoice.value = ["deep", "ultra", "pt"].includes(wm.voice) ? wm.voice : "deep";
+  if (el.wmVoice) el.wmVoice.value = ["deep", "ultra", "pt", "female"].includes(wm.voice) ? wm.voice : "deep";
   updateSummary();
 }
 
@@ -1248,7 +1303,6 @@ async function playWmPreview() {
   }
 }
 
-/* --- Eventos do backend ------------------------------------ */
 window.audioflow_event = function (payload) {
   if (typeof payload === "string") {
     try { payload = JSON.parse(payload); } catch { return; }
@@ -1346,7 +1400,6 @@ window.audioflow_event = function (payload) {
   }
 };
 
-/* --- Configuração ------------------------------------------ */
 let saveTimer = null;
 
 function scheduleSave() {
@@ -1414,11 +1467,9 @@ async function loadConfig() {
       updateSummary();
     }
   } catch {
-    /* configuração é opcional; a UI já está pronta */
   }
 }
 
-/* --- Listeners --------------------------------------------- */
 if (el.input) {
   el.input.addEventListener("input", () => {
     if (el.clear) el.clear.hidden = !el.input.value;
@@ -1466,6 +1517,7 @@ if (el.downloadBtn) {
         toast("info", "Digite o nome de uma música, artista ou álbum.");
         return;
       }
+      STATE.searchScrollPending = true;
       runSearch(el.searchInput.value, true);
     } else {
       startDownload();
@@ -1519,7 +1571,6 @@ if (el.tracksToggle) {
   });
 }
 
-/* modo */
 if (el.modeLink) el.modeLink.addEventListener("click", () => setMode("link"));
 if (el.modeSearch) el.modeSearch.addEventListener("click", () => setMode("search"));
 if (el.tipSearch) {
@@ -1531,7 +1582,6 @@ if (el.tipSearch) {
   });
 }
 
-/* busca */
 if (el.searchInput) {
   el.searchInput.addEventListener("input", () => {
     if (el.searchClear) el.searchClear.hidden = !el.searchInput.value;
@@ -1555,6 +1605,7 @@ if (el.searchInput) {
   el.searchInput.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
       event.preventDefault();
+      STATE.searchScrollPending = true;
       runSearch(el.searchInput.value, true);
     } else if (event.key === "Escape") {
       if (el.searchPanel) el.searchPanel.hidden = true;
@@ -1583,7 +1634,6 @@ if (el.searchClose) {
   });
 }
 
-/* atalhos */
 document.addEventListener("keydown", (event) => {
   const target = event.target;
   const typing = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT");
@@ -1602,7 +1652,6 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
-/* assinatura */
 if (el.wmPreview) el.wmPreview.addEventListener("click", playWmPreview);
 if (el.wmEnabled) {
   el.wmEnabled.addEventListener("change", () => {
@@ -1636,12 +1685,68 @@ if (el.tracknum) {
   });
 }
 
-/* --- Boot -------------------------------------------------- */
+let flowState = {
+  panelOpen: false,
+  voiceActive: false,
+  candidates: [],
+  recognition: null,
+  selectedCandidate: null,
+  selectedIndex: 0,
+  plan: null,
+  suggestions: [],
+};
+
+function initTheme() {
+  const root = document.documentElement;
+  const btn = el.themeToggle;
+  const media = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+
+  function current() {
+    return root.getAttribute("data-theme") === "dark" ? "dark" : "light";
+  }
+
+  function sync(theme, persist) {
+    root.setAttribute("data-theme", theme);
+    if (persist) {
+      try { localStorage.setItem("audioflow.theme", theme); } catch { }
+    }
+    if (btn) {
+      const dark = theme === "dark";
+      btn.setAttribute("aria-pressed", String(dark));
+      btn.setAttribute("aria-label", dark ? "Ativar tema claro" : "Ativar tema escuro");
+    }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", theme === "dark" ? "#070a12" : "#f2f5fa");
+  }
+
+  // O script inline do <head> já aplicou o tema antes da primeira pintura.
+  sync(current(), false);
+
+  if (btn) {
+    btn.addEventListener("click", () => {
+      sync(current() === "dark" ? "light" : "dark", true);
+    });
+  }
+
+  // Acompanha o sistema somente enquanto o usuário não escolheu manualmente.
+  if (media) {
+    const onChange = (event) => {
+      let saved = "";
+      try { saved = localStorage.getItem("audioflow.theme") || ""; } catch { }
+      if (saved === "dark" || saved === "light") return;
+      sync(event.matches ? "dark" : "light", false);
+    };
+    if (media.addEventListener) media.addEventListener("change", onChange);
+    else if (media.addListener) media.addListener(onChange);
+  }
+}
+
 (function init() {
   loadRecent();
   renderFormats();
   renderQualities();
   updateSummary();
+  initTheme();
   setStatus("ready");
 
   if (isHttpMode()) {
@@ -1652,4 +1757,776 @@ if (el.tracknum) {
   }
 
   loadConfig();
+  initFlow();
+  initUserMenu();
+  initAuthModal();
 })();
+
+function initFlow() {
+  const btn = el.flowToggle;
+  const panel = el.flowPanel;
+  const input = el.flowChatInput;
+  const sendBtn = el.flowSendBtn;
+  const voiceBtn = el.flowVoiceBtn;
+  const cancelBtn = el.flowCancelBtn;
+  const closeBtn = el.flowClose;
+  const mobileBtn = el.mobileFlowBtn;
+  const messages = el.flowChatMessages;
+  const candidatesList = el.flowCandidatesList;
+  const candidatesBox = el.flowCandidates;
+
+  if (!btn || !panel) return;
+
+  const mq = window.matchMedia("(max-width: 900px)");
+  const isMobile = () => mq.matches;
+
+  function openFlow() {
+    panel.hidden = false;
+    panel.classList.add("flow-panel--open");
+    btn.setAttribute("aria-expanded", "true");
+    flowState.panelOpen = true;
+    if (isMobile()) document.body.classList.add("flow-open");
+    if (input) input.focus();
+    flowScrollBottom();
+  }
+
+  function closeFlow() {
+    panel.classList.remove("flow-panel--open");
+    document.body.classList.remove("flow-open");
+    btn.setAttribute("aria-expanded", "false");
+    flowState.panelOpen = false;
+    if (isMobile()) panel.hidden = true;
+  }
+
+  function syncFlowMode() {
+    if (isMobile()) {
+      closeFlow();
+    } else {
+      panel.hidden = false;
+      panel.classList.remove("flow-panel--open");
+      document.body.classList.remove("flow-open");
+      flowState.panelOpen = true;
+      btn.setAttribute("aria-expanded", "true");
+    }
+  }
+
+  btn.addEventListener("click", () => {
+    if (isMobile()) {
+      if (flowState.panelOpen) closeFlow();
+      else openFlow();
+      return;
+    }
+    panel.hidden = false;
+    panel.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (input) input.focus({ preventScroll: true });
+    flowScrollBottom();
+  });
+
+  if (mobileBtn) mobileBtn.addEventListener("click", openFlow);
+  if (closeBtn) closeBtn.addEventListener("click", closeFlow);
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && flowState.panelOpen && isMobile()) closeFlow();
+  });
+
+  if (typeof mq.addEventListener === "function") {
+    mq.addEventListener("change", syncFlowMode);
+  } else if (typeof mq.addListener === "function") {
+    mq.addListener(syncFlowMode);
+  }
+  syncFlowMode();
+  renderFlowSuggestions(["20 músicas de forró", "Gospel com assinatura", "Como funciona?", "Ajuda"]);
+
+  sendBtn.addEventListener("click", () => {
+    const text = input.value.trim();
+    if (text) sendFlowCommand(text);
+  });
+
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      const text = input.value.trim();
+      if (text) sendFlowCommand(text);
+    }
+  });
+
+  voiceBtn.addEventListener("click", () => {
+    toggleFlowVoice();
+  });
+
+  cancelBtn.addEventListener("click", () => {
+    candidatesBox.hidden = true;
+    if (el.flowSuggestions) el.flowSuggestions.hidden = true;
+    flowState.candidates = [];
+    flowState.suggestions = [];
+    flowState.selectedCandidate = null;
+  });
+}
+
+function flowScrollBottom() {
+  const messages = el.flowChatMessages;
+  if (messages) messages.scrollTop = messages.scrollHeight;
+}
+
+function appendFlowMessage(text, who = "assistant") {
+  const messages = el.flowChatMessages;
+  if (!messages) return;
+
+  const welcome = messages.querySelector(".flow-chat__welcome");
+  if (welcome && who === "user") welcome.remove();
+
+  const div = document.createElement("div");
+  div.className = `flow-chat__message flow-chat__message--${who}`;
+  const html = escapeHtml(text).replace(/\n/g, "<br>");
+  div.innerHTML = `<div class="flow-chat__bubble">${html}</div>`;
+  messages.appendChild(div);
+  flowScrollBottom();
+}
+
+async function sendFlowCommand(text) {
+  const input = el.flowChatInput;
+  const voiceBtn = el.flowVoiceBtn;
+
+  appendFlowMessage(text, "user");
+  input.value = "";
+  input.disabled = true;
+  if (el.flowSendBtn) el.flowSendBtn.disabled = true;
+  if (voiceBtn) voiceBtn.disabled = true;
+
+  const typing = document.createElement("div");
+  typing.className = "flow-chat__message flow-chat__message--assistant";
+  typing.id = "flow-typing";
+  typing.innerHTML = `<div class="flow-chat__bubble"><span style="opacity:0.7">Processando…</span></div>`;
+  el.flowChatMessages.appendChild(typing);
+  flowScrollBottom();
+
+  try {
+    const data = await fetchJson("/api/flow", {
+      method: "POST",
+      headers: apiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ text }),
+    });
+
+    typing.remove();
+
+    if (!data || !data.ok) throw new Error(data && data.error ? data.error : "Resposta inválida");
+
+    if (data.plan) {
+      flowState.plan = data.plan;
+      applyFlowPlan(data.plan);
+    }
+
+    const reply = data.reply || data.description || "Pronto.";
+    appendFlowMessage(reply, "assistant");
+
+    flowState.suggestions = Array.isArray(data.suggestions) ? data.suggestions : [];
+    renderFlowSuggestions(flowState.suggestions);
+
+    const candidates = Array.isArray(data.candidates) ? data.candidates : [];
+    const selected = Number.isInteger(data.selected) ? data.selected : 0;
+
+    if (candidates.length > 0) {
+      flowState.candidates = candidates;
+      flowState.selectedIndex = Math.min(Math.max(selected, 0), candidates.length - 1);
+      flowState.selectedCandidate = candidates[flowState.selectedIndex] || null;
+      renderFlowCandidates(candidates, flowState.selectedIndex);
+      el.flowCandidates.hidden = false;
+    } else if (data.intent === "music" || data.intent === "more") {
+      flowState.candidates = [];
+      flowState.selectedCandidate = null;
+      el.flowCandidates.hidden = true;
+    }
+
+    if (data.started) {
+      flowState.candidates = [];
+      flowState.selectedCandidate = null;
+      flowState.selectedIndex = 0;
+      el.flowCandidates.hidden = true;
+      renderFlowSuggestions(["Como está o download?", "Mais opções", "Ajuda"]);
+      toast("success", "Download iniciado pelo Flow!");
+      setBusy(true);
+      if (el.downloadLabel) el.downloadLabel.textContent = "Baixando…";
+      setProgress(0, "Preparando…");
+      scrollToProgress();
+    }
+
+    if (data.intent === "cancel") {
+      flowState.candidates = [];
+      flowState.selectedCandidate = null;
+      el.flowCandidates.hidden = true;
+    }
+  } catch (err) {
+    typing.remove();
+    appendFlowMessage("Não consegui processar agora. Tente novamente em instantes.", "assistant");
+    toast("error", err.message || "Falha no Flow");
+  } finally {
+    input.disabled = false;
+    if (el.flowSendBtn) el.flowSendBtn.disabled = false;
+    if (voiceBtn) voiceBtn.disabled = false;
+    input.focus();
+  }
+}
+
+function renderFlowCandidates(candidates, selectedIndex = 0) {
+  const list = el.flowCandidatesList;
+  if (!list) return;
+  list.innerHTML = "";
+  const active = Math.min(Math.max(selectedIndex, 0), Math.max(candidates.length - 1, 0));
+
+  candidates.forEach((c, i) => {
+    const card = document.createElement("div");
+    card.className = "flow-candidate-card" + (i === active ? " selected" : "");
+    card.dataset.index = String(i);
+
+    const cover = c.cover
+      ? `<img src="${escapeHtml(c.cover)}" alt="Capa">`
+      : `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:20px;height:20px;color:var(--muted)"><circle cx="24" cy="24" r="20"/><path d="M18 18l6 4-6 4z"/></svg>`;
+
+    card.innerHTML = `
+      <div class="flow-candidate__cover">${cover}</div>
+      <div class="flow-candidate__info">
+        <div class="flow-candidate__name" title="${escapeHtml(c.title || c.name || "Playlist")}">${escapeHtml(c.title || c.name || "Playlist")}</div>
+        <div class="flow-candidate__meta">${escapeHtml(c.subtitle || "")}</div>
+      </div>
+      <div class="flow-candidate__count">${c.track_count || 0} faixas</div>
+      <button class="flow-candidate__select" type="button" aria-label="Selecionar ${escapeHtml(c.title || c.name || "Playlist")}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="10 12 14 14 18 10"/></svg>
+      </button>
+      <button class="flow-candidate__download btn btn--ghost btn--sm" type="button" aria-label="Baixar ${escapeHtml(c.title || c.name || "Playlist")}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      </button>
+    `;
+
+    card.querySelector(".flow-candidate__select").addEventListener("click", () => {
+      document.querySelectorAll(".flow-candidate-card").forEach((node) => node.classList.remove("selected"));
+      card.classList.add("selected");
+      flowState.selectedIndex = i;
+      flowState.selectedCandidate = c;
+    });
+
+    card.querySelector(".flow-candidate__download").addEventListener("click", (e) => {
+      e.stopPropagation();
+      flowState.selectedIndex = i;
+      flowState.selectedCandidate = c;
+      startFlowDownload();
+    });
+
+    list.appendChild(card);
+  });
+}
+
+async function startFlowDownload() {
+  const candidate = flowState.selectedCandidate || (flowState.candidates && flowState.candidates[0]);
+  if (!candidate) {
+    toast("error", "Escolha uma playlist primeiro.");
+    return;
+  }
+
+  const uri = candidate.uri;
+  if (!uri) {
+    toast("error", "Playlist sem URI válida.");
+    return;
+  }
+
+  el.flowCandidates.hidden = true;
+  if (el.flowSuggestions) el.flowSuggestions.hidden = true;
+
+  const payload = { playlist_uri: uri };
+  if (flowState.plan) payload.plan = flowState.plan;
+
+  try {
+    const result = await fetchJson("/api/flow/start", {
+      method: "POST",
+      headers: apiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify(payload),
+    });
+    const qty = result && result.quantity ? Number(result.quantity) : 0;
+    const quantity = qty ? ` (${qty} ${qty === 1 ? "faixa" : "faixas"})` : "";
+    toast("success", "Download iniciado pelo Flow!");
+    appendFlowMessage(
+      `Baixando sua playlist${quantity}… acompanhe na fila.`,
+      "assistant"
+    );
+    setBusy(true);
+    if (el.downloadLabel) el.downloadLabel.textContent = "Baixando…";
+    setProgress(0, "Preparando…");
+    scrollToProgress();
+  } catch (err) {
+    toast("error", err.message || "Falha ao iniciar download");
+    appendFlowMessage("Não consegui iniciar o download. Tente novamente.", "assistant");
+  }
+}
+
+function renderFlowSuggestions(items) {
+  const box = el.flowSuggestions;
+  if (!box) return;
+  box.innerHTML = "";
+  const list = (Array.isArray(items) ? items : []).filter(Boolean).slice(0, 4);
+  if (!list.length) {
+    box.hidden = true;
+    return;
+  }
+  list.forEach((text) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "flow-suggestion";
+    button.textContent = text;
+    button.addEventListener("click", () => {
+      if (el.flowSendBtn && el.flowSendBtn.disabled) return;
+      sendFlowCommand(text);
+    });
+    box.appendChild(button);
+  });
+  box.hidden = false;
+}
+
+function applyFlowPlan(plan) {
+  if (!plan || typeof plan !== "object") return;
+
+  if (plan.format && el.formatHidden && el.formatGrid) {
+    el.formatHidden.value = plan.format;
+    el.formatGrid.querySelectorAll('input[name="format-radio"]').forEach((input) => {
+      input.checked = input.value === plan.format;
+    });
+  }
+
+  if (plan.quality && el.qualityHidden && el.qualitySelector) {
+    el.qualityHidden.value = String(plan.quality);
+    el.qualitySelector.querySelectorAll('input[name="quality-radio"]').forEach((input) => {
+      input.checked = parseInt(input.value, 10) === plan.quality;
+    });
+  }
+
+  if (typeof plan.tracknum === "boolean" && el.tracknum) {
+    el.tracknum.checked = plan.tracknum;
+  }
+
+  if (plan.watermark && typeof plan.watermark === "object") {
+    const wm = Object.assign({}, plan.watermark);
+    if (!Array.isArray(wm.positions) || !wm.positions.length) {
+      wm.positions = [wm.position || "middle"];
+    }
+    wmApplyConfig(wm);
+  }
+
+  updateSummary();
+  scheduleSave();
+}
+
+window.startFlowDownload = startFlowDownload;
+
+function toggleFlowVoice() {
+  if (!("webkitSpeechRecognition" in window) && !("SpeechRecognition" in window)) {
+    toast("error", "Seu navegador não suporta reconhecimento de voz.");
+    return;
+  }
+
+  const Recognition =
+    window.SpeechRecognition || window.webkitSpeechRecognition;
+  const voiceBtn = el.flowVoiceBtn;
+
+  if (flowState.voiceActive) {
+    if (flowState.recognition) flowState.recognition.stop();
+    flowState.voiceActive = false;
+    voiceBtn.classList.remove("listening");
+    return;
+  }
+
+  flowState.recognition = new Recognition();
+  flowState.recognition.lang = "pt-BR";
+  flowState.recognition.continuous = false;
+  flowState.recognition.interimResults = false;
+
+  flowState.recognition.onstart = () => {
+    flowState.voiceActive = true;
+    voiceBtn.classList.add("listening");
+    toast("info", "Ouvindo… fale agora.");
+  };
+
+  flowState.recognition.onend = () => {
+    flowState.voiceActive = false;
+    voiceBtn.classList.remove("listening");
+    flowState.recognition = null;
+  };
+
+  flowState.recognition.onresult = (event) => {
+    const transcript = event.results[0][0].transcript;
+    const input = el.flowChatInput;
+    input.value = transcript;
+    sendFlowCommand(transcript);
+  };
+
+  flowState.recognition.onerror = (event) => {
+    console.error("Erro de voz:", event.error);
+    flowState.voiceActive = false;
+    voiceBtn.classList.remove("listening");
+    toast("error", "Não consegui ouvir claramente. Tente digitar.");
+  };
+
+  flowState.recognition.start();
+}
+
+function initUserMenu() {
+  const toggle = el.userToggle;
+  const menu = el.userMenu;
+  if (!toggle || !menu) return;
+
+  toggle.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const open = menu.hidden;
+    menu.hidden = !open;
+    toggle.setAttribute("aria-expanded", String(open));
+  });
+
+  if (el.mobileUserBtn) {
+    el.mobileUserBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const open = menu.hidden;
+      menu.hidden = !open;
+      toggle.setAttribute("aria-expanded", String(open));
+    });
+  }
+
+  document.addEventListener("click", (e) => {
+    if (!menu.hidden && !menu.contains(e.target) && !toggle.contains(e.target)) {
+      menu.hidden = true;
+      toggle.setAttribute("aria-expanded", "false");
+    }
+  });
+
+  if (el.userLoginBtn) {
+    el.userLoginBtn.addEventListener("click", () => {
+      menu.hidden = true;
+      openAuthModal("login");
+    });
+  }
+  if (el.userRegisterBtn) {
+    el.userRegisterBtn.addEventListener("click", () => {
+      menu.hidden = true;
+      openAuthModal("register");
+    });
+  }
+
+  if (el.userLogoutBtn) {
+    el.userLogoutBtn.addEventListener("click", () => {
+      menu.hidden = true;
+      logout();
+    });
+  }
+  if (el.userHistoryBtn) {
+    el.userHistoryBtn.addEventListener("click", () => {
+      menu.hidden = true;
+      toast("info", "Histórico em breve!");
+    });
+  }
+
+  updateUserMenu();
+}
+
+let authState = {
+  mode: "login", // "login" | "register" | "verify"
+  email: "",
+  purpose: "login",
+  resendCooldown: 0,
+  resendTimer: null,
+};
+
+function initAuthModal() {
+  if (!el.authModal) return;
+
+  const closeModal = () => {
+    el.authModal.hidden = true;
+    document.body.style.overflow = "";
+    resetAuthModal();
+  };
+
+  el.authModalBackdrop?.addEventListener("click", closeModal);
+  el.authModalClose?.addEventListener("click", closeModal);
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !el.authModal.hidden) closeModal();
+  });
+
+  el.authTabLogin?.addEventListener("click", () => switchAuthTab("login"));
+  el.authTabRegister?.addEventListener("click", () => switchAuthTab("register"));
+
+  [el.authLoginToggle, el.authRegisterToggle].forEach((btn) => {
+    btn?.addEventListener("click", () => {
+      const input = btn.previousElementSibling;
+      const show = input.type === "password";
+      input.type = show ? "text" : "password";
+      btn.querySelectorAll("svg").forEach((svg, i) => {
+        svg.hidden = i === (show ? 0 : 1);
+      });
+    });
+  });
+
+  el.authLoginForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const email = el.authLoginForm.querySelector('[name="email"]').value.trim();
+    const password = el.authLoginForm.querySelector('[name="password"]').value;
+    await handleLogin(email, password);
+  });
+
+  el.authRegisterForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const name = el.authRegisterForm.querySelector('[name="name"]').value.trim();
+    const email = el.authRegisterForm.querySelector('[name="email"]').value.trim();
+    const password = el.authRegisterForm.querySelector('[name="password"]').value;
+    await handleRegister(name, email, password);
+  });
+
+  if (el.otpInputs) {
+    const inputs = el.otpInputs.querySelectorAll("input");
+    inputs.forEach((input, i) => {
+      input.addEventListener("input", () => {
+        if (input.value.length === 1 && i < inputs.length - 1) {
+          inputs[i + 1].focus();
+        }
+        updateVerifySubmit();
+      });
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "Backspace" && !input.value && i > 0) {
+          inputs[i - 1].focus();
+        }
+      });
+      input.addEventListener("paste", (e) => {
+        e.preventDefault();
+        const paste = (e.clipboardData || window.clipboardData).getData("text");
+        const digits = paste.replace(/\D/g, "").slice(0, 6);
+        digits.split("").forEach((d, idx) => {
+          if (inputs[idx]) inputs[idx].value = d;
+        });
+        inputs[Math.min(digits.length, inputs.length - 1)].focus();
+        updateVerifySubmit();
+      });
+    });
+  }
+
+  el.verifySubmit?.addEventListener("click", async () => {
+    const inputs = el.otpInputs.querySelectorAll("input");
+    const code = Array.from(inputs).map((i) => i.value).join("");
+    if (code.length === 6) await handleVerify(code);
+  });
+
+  el.verifyResend?.addEventListener("click", async () => {
+    if (authState.resendCooldown > 0) return;
+    await handleResend();
+  });
+}
+
+function switchAuthTab(tab) {
+  authState.mode = tab;
+  el.authTabLogin?.classList.toggle("is-active", tab === "login");
+  el.authTabRegister?.classList.toggle("is-active", tab === "register");
+  el.authPanelLogin && (el.authPanelLogin.hidden = tab !== "login");
+  el.authPanelRegister && (el.authPanelRegister.hidden = tab !== "register");
+  el.authPanelVerify && (el.authPanelVerify.hidden = true);
+}
+
+function openAuthModal(mode = "login") {
+  if (!el.authModal) return;
+  resetAuthModal();
+  authState.mode = mode;
+  switchAuthTab(mode);
+  el.authModal.hidden = false;
+  document.body.style.overflow = "hidden";
+  setTimeout(() => {
+    const firstInput = el.authModal.querySelector("input:not([hidden])");
+    firstInput?.focus();
+  }, 100);
+}
+
+function resetAuthModal() {
+  authState = { mode: "login", email: "", purpose: "login", resendCooldown: 0, resendTimer: null };
+  el.authLoginForm?.reset();
+  el.authRegisterForm?.reset();
+  if (el.otpInputs) {
+    el.otpInputs.querySelectorAll("input").forEach((i) => (i.value = ""));
+  }
+  if (el.verifySubmit) el.verifySubmit.disabled = true;
+  if (el.resendCountdown) el.resendCountdown.hidden = true;
+  if (el.verifyResend) el.verifyResend.disabled = false;
+}
+
+function updateVerifySubmit() {
+  if (!el.otpInputs || !el.verifySubmit) return;
+  const code = Array.from(el.otpInputs.querySelectorAll("input")).map((i) => i.value).join("");
+  el.verifySubmit.disabled = code.length !== 6;
+}
+
+async function handleLogin(email, password) {
+  const submit = el.authLoginForm.querySelector('button[type="submit"]');
+  const loader = submit?.querySelector(".btn__loader");
+  const label = submit?.querySelector(".btn__label");
+  if (submit) { submit.disabled = true; loader && (loader.hidden = false); label && (label.textContent = "Entrando..."); }
+  try {
+    const res = await fetchJson("/api/auth/login", {
+      method: "POST",
+      headers: apiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ email, password }),
+    });
+    if (res.otp_required || res.needs_verification) {
+      authState.email = email;
+      authState.purpose = res.needs_verification ? "register" : "login";
+      showVerifyPanel(email);
+    } else if (res.token) {
+      saveToken(res.token);
+      closeAuthModal();
+      updateUserMenu();
+      toast("success", "Bem-vindo de volta!");
+    }
+  } catch (err) {
+    toast("error", err.message || "Falha no login");
+  } finally {
+    if (submit) { submit.disabled = false; loader && (loader.hidden = true); label && (label.textContent = "Entrar"); }
+  }
+}
+
+async function handleRegister(name, email, password) {
+  const submit = el.authRegisterForm.querySelector('button[type="submit"]');
+  const loader = submit?.querySelector(".btn__loader");
+  const label = submit?.querySelector(".btn__label");
+  if (submit) { submit.disabled = true; loader && (loader.hidden = false); label && (label.textContent = "Criando..."); }
+  try {
+    const res = await fetchJson("/api/auth/register", {
+      method: "POST",
+      headers: apiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ name, email, password }),
+    });
+    authState.email = email;
+    authState.purpose = "register";
+    showVerifyPanel(email);
+  } catch (err) {
+    toast("error", err.message || "Falha no cadastro");
+  } finally {
+    if (submit) { submit.disabled = false; loader && (loader.hidden = true); label && (label.textContent = "Criar conta"); }
+  }
+}
+
+function showVerifyPanel(email) {
+  authState.mode = "verify";
+  el.authPanelLogin.hidden = true;
+  el.authPanelRegister.hidden = true;
+  el.authPanelVerify.hidden = false;
+  if (el.verifyEmailDisplay) el.verifyEmailDisplay.textContent = email;
+  if (el.otpInputs) el.otpInputs.querySelectorAll("input").forEach((i) => (i.value = ""));
+  if (el.otpInputs) el.otpInputs.querySelector("input")?.focus();
+  updateVerifySubmit();
+  startResendCountdown();
+}
+
+async function handleVerify(code) {
+  const submit = el.verifySubmit;
+  const loader = submit?.querySelector(".btn__loader");
+  const label = submit?.querySelector(".btn__label");
+  if (submit) { submit.disabled = true; loader && (loader.hidden = false); label && (label.textContent = "Verificando..."); }
+  try {
+    const res = await fetchJson("/api/auth/verify", {
+      method: "POST",
+      headers: apiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ email: authState.email, code, purpose: authState.purpose }),
+    });
+    if (res.token) {
+      saveToken(res.token);
+      closeAuthModal();
+      updateUserMenu();
+      toast("success", authState.purpose === "register" ? "Conta criada com sucesso!" : "Bem-vindo!");
+    }
+  } catch (err) {
+    toast("error", err.message || "Código inválido");
+  } finally {
+    if (submit) { submit.disabled = false; loader && (loader.hidden = true); label && (label.textContent = "Confirmar"); }
+  }
+}
+
+async function handleResend() {
+  if (!el.verifyResend) return;
+  el.verifyResend.disabled = true;
+  try {
+    await fetchJson("/api/auth/resend", {
+      method: "POST",
+      headers: apiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ email: authState.email }),
+    });
+    toast("success", "Código reenviado!");
+    startResendCountdown();
+  } catch (err) {
+    toast("error", err.message || "Falha ao reenviar");
+    el.verifyResend.disabled = false;
+  }
+}
+
+function startResendCountdown() {
+  authState.resendCooldown = 60;
+  if (el.resendCountdown) {
+    el.resendCountdown.hidden = false;
+    el.verifyResend.disabled = true;
+  }
+  if (authState.resendTimer) clearInterval(authState.resendTimer);
+  authState.resendTimer = setInterval(() => {
+    authState.resendCooldown--;
+    if (el.resendCountdown) el.resendCountdown.textContent = ` (${authState.resendCooldown}s)`;
+    if (authState.resendCooldown <= 0) {
+      clearInterval(authState.resendTimer);
+      if (el.resendCountdown) el.resendCountdown.hidden = true;
+      if (el.verifyResend) el.verifyResend.disabled = false;
+    }
+  }, 1000);
+}
+
+function closeAuthModal() {
+  if (el.authModal) el.authModal.hidden = true;
+  document.body.style.overflow = "";
+  resetAuthModal();
+}
+
+function saveToken(token) {
+  try { localStorage.setItem("audioflow.token", token); } catch { }
+}
+
+function getToken() {
+  try { return localStorage.getItem("audioflow.token") || ""; } catch { return ""; }
+}
+
+function clearToken() {
+  try { localStorage.removeItem("audioflow.token"); } catch { }
+}
+
+function logout() {
+  clearToken();
+  updateUserMenu();
+  toast("success", "Você saiu da conta.");
+}
+
+function updateUserMenu() {
+  const token = getToken();
+  const isAuthed = !!token;
+  if (el.userMenuGuest) el.userMenuGuest.hidden = isAuthed;
+  if (el.userMenuAuthed) el.userMenuAuthed.hidden = !isAuthed;
+  if (el.userToggle) {
+    el.userToggle.classList.toggle("is-authed", isAuthed);
+    const nameEl = el.userToggle.querySelector(".user-toggle__name");
+    if (nameEl) {
+      nameEl.hidden = !isAuthed;
+      if (isAuthed) nameEl.textContent = "Minha conta";
+    }
+  }
+  if (isAuthed && el.userMenuName) {
+    // O endpoint /api/auth/me exige o token na query string.
+    fetchJson("/api/auth/me?token=" + encodeURIComponent(token), {
+      method: "GET",
+      headers: apiHeaders({ "Content-Type": "application/json" }),
+    }).then((res) => {
+      const user = res && res.user ? res.user : res;
+      if (user && (user.name || user.email)) {
+        el.userMenuName.textContent = user.name || user.email;
+        if (el.userMenuEmail) el.userMenuEmail.textContent = user.email;
+        if (el.userToggle) {
+          const nameEl = el.userToggle.querySelector(".user-toggle__name");
+          if (nameEl) nameEl.textContent = user.name || "Minha conta";
+        }
+      }
+    }).catch(() => { });
+  }
+}

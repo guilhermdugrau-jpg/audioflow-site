@@ -1,14 +1,19 @@
 /**
- * AudioFlow Service Worker v3
+ * AudioFlow Service Worker v8
  * - App shell (HTML/JS/CSS/config): network-first, cache só como fallback offline
  * - API: sempre rede (nunca cacheia respostas com sessão/arquivos)
  * - Fontes: stale-while-revalidate
  *
- * v3 troca o SWR do app shell por network-first. O v2 servia um config.js
+ * v4 troca o SWR do app shell por network-first. O v2 servia um config.js
  * antigo do cache e o site ficava preso em uma API que não existe mais.
+ * v4: bump de versao para forcar reinstall e limpar caches do app.js com bug.
+ * v5: novo design (Aurora Studio) + mobile nav + Flow em tela cheia.
+ * v6: redesign Paper & Lime + tema claro/escuro persistido.
+ * v7: Flow com contexto, follow-ups, sugestões e controle de configurações.
+ * v8: redesign Solar Signal (obsidiana, laranja solar e azul elétrico).
  */
 
-const CACHE_NAME = 'audioflow-v3';
+const CACHE_NAME = 'audioflow-v8';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
